@@ -3,7 +3,7 @@
 Author: Uzma Zuman, BS Computer Science final year, University of Sahiwal.
 Portfolio: https://uzma-zuman.github.io/uzma-zuman-portfolio/
 
-Status: **working local web prototype, not deployed, not published.**
+Status: **working AI-assisted synthetic demo, deployed on GitHub Pages. Not a genuine model evaluation.**
 AI-assisted scaffold, disclosed. Uzma must review, modify, test, and be able to defend every part before presenting it as her project work.
 
 ## Honesty statement
