@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uncertainty-Aware Mobile AI Evaluation Lab | Uzma Zuman</title>
+<meta name="description" content="Working local prototype exploring calibrated confidence, abstention, latency and offline correction queues for mobile AI. Synthetic labelled demo data only.">
+<style>
+:root{--ink:#10222b;--paper:#f6f3ec;--card:#fffdf8;--teal:#0b5c5c;--coral:#c24e2e;--muted:#52636b;--line:#ddd3c2;--good:#1e7a46;--warn:#a35b00}
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--paper);color:var(--ink);line-height:1.55}
+header,main,footer{max-width:1080px;margin:0 auto;padding:1rem 1.25rem}
+h1{font-size:2rem;line-height:1.15;margin:.4rem 0}h2{font-size:1.25rem;margin:0 0 .6rem}h3{font-size:1rem;margin:.8rem 0 .4rem}
+.eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:.75rem;color:var(--teal);font-family:system-ui,sans-serif;font-weight:700}
+.banner{border:2px solid var(--coral);background:#fff3ec;border-radius:12px;padding:.8rem 1rem;font-family:system-ui,sans-serif;font-size:.92rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;margin-top:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.6rem;font-family:system-ui,sans-serif}
+.metric{border:1px solid var(--line);border-radius:10px;padding:.6rem}.metric b{display:block;font-size:1.3rem}.metric span{font-size:.78rem;color:var(--muted)}
+label{font-family:system-ui,sans-serif;font-size:.9rem;display:block;margin:.7rem 0 .2rem}
+input[type=range]{width:100%}button{font-family:system-ui,sans-serif;background:var(--teal);color:#fff;border:0;border-radius:9px;padding:.55rem .9rem;cursor:pointer;min-height:44px}
+button.secondary{background:#fff;color:var(--teal);border:1px solid var(--teal)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.bar-row{display:grid;grid-template-columns:86px 1fr 118px;gap:.5rem;align-items:center;font-family:system-ui,sans-serif;font-size:.8rem;margin:.3rem 0}
+.track{position:relative;height:16px;background:#eee5d4;border-radius:8px}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--teal);border-radius:8px}
+.marker{position:absolute;top:-3px;width:3px;height:22px;background:var(--coral)}
+table{width:100%;border-collapse:collapse;font-family:system-ui,sans-serif;font-size:.85rem}
+th,td{border-bottom:1px solid var(--line);padding:.4rem;text-align:left}
+.pill{display:inline-block;border-radius:999px;padding:.1rem .55rem;font-size:.75rem;font-family:system-ui,sans-serif}
+.ok{background:#e2f2e7;color:var(--good)}.bad{background:#fbe7e0;color:var(--coral)}.abstain{background:#fdf0d8;color:var(--warn)}
+.small{font-size:.88rem;color:var(--muted)}code{background:#eee5d4;padding:.05rem .3rem;border-radius:5px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<p class="eyebrow">Uzma Zuman · Research prototype</p>
+<h1>Uncertainty-Aware Mobile AI Evaluation Lab</h1>
+<p>Mobile AI interfaces often show one confident label with no calibration, latency, offline state, or correction path. This lab explores how a Flutter and FastAPI product could present confidence honestly, abstain when unsure, and learn from user corrections.</p>
+<p class="banner"><strong>Honesty banner:</strong> working local web prototype, AI-assisted scaffold. Every case below is <strong>synthetic and labelled</strong>, generated deterministically in your browser. There is no real model, dataset, user, or performance result here, and nothing is deployed. Numbers demonstrate the evaluation tooling only.</p>
+</header>
+<main>
+<section class="grid" aria-label="Controls and headline metrics">
+<div class="card">
+<h2>Experiment controls</h2>
+<label for="threshold">Abstain threshold: <output id="thresholdOut">0.60</output></label>
+<input id="threshold" type="range" min="0.25" max="0.95" step="0.01" value="0.60">
+<label for="temperature">Temperature scaling T: <output id="temperatureOut">1.00</output></label>
+<input id="temperature" type="range" min="0.5" max="3" step="0.05" value="1">
+<label for="batch">Synthetic batch size</label>
+<select id="batch"><option>120</option><option selected>240</option><option>480</option></select>
+<label for="seed">Seed (reproducibility)</label>
+<select id="seed"><option selected>20261231</option><option>42</option><option>7</option></select>
+<p class="small">Same seed and settings always reproduce the same synthetic batch. Temperature above 1 softens confidence; below 1 sharpens it. Watch ECE and Brier move.</p>
+<button id="exportJson" type="button">Export run summary JSON</button>
+<button id="exportCsv" type="button" class="secondary">Export cases CSV</button>
+</div>
+<div class="card">
+<h2>Headline metrics <span class="small">(synthetic demo)</span></h2>
+<div class="metrics" id="metrics" aria-live="polite"></div>
+<p class="small">Accuracy alone hides miscalibration. ECE compares stated confidence with empirical accuracy per bin. Brier scores the full probability vector. Coverage shows how often the system answers instead of abstaining at your threshold.</p>
+</div>
+</section>
+
+<section class="grid">
+<div class="card">
+<h2>Reliability diagram</h2>
+<p class="small">Teal bar: empirical accuracy in each confidence bin. Coral tick: mean stated confidence. Perfect calibration means the tick sits at the end of the bar.</p>
+<div id="reliability"></div>
+</div>
+<div class="card">
+<h2>Latency and offline simulation</h2>
+<p class="small">Simulated on-device latency for this synthetic batch, plus a correction queue that behaves like a phone losing connectivity.</p>
+<div class="metrics" id="latency"></div>
+<label><input type="checkbox" id="offline"> Simulate offline mode</label>
+<p id="queueStatus" aria-live="polite">Correction queue: 0 pending, 0 synced.</p>
+<button id="sync" type="button">Sync queue now</button>
+<p class="small">While offline, corrections you submit below are queued locally. Syncing while offline fails honestly and keeps the queue intact.</p>
+</div>
+</section>
+
+<section class="card" style="margin-top:1rem">
+<h2>Case explorer and user correction</h2>
+<p class="small">First 12 synthetic cases at current settings. Correct a label to simulate the feedback loop a real deployment would need, with consent and data minimisation.</p>
+<div style="overflow-x:auto"><table>
+<thead><tr><th>Case</th><th>True (synthetic)</th><th>Predicted</th><th>Confidence</th><th>Decision</th><th>Latency</th><th>Your correction</th></tr></thead>
+<tbody id="cases"></tbody>
+</table></div>
+</section>
+
+<section class="grid">
+<div class="card">
+<h2>What this proves, and what it does not</h2>
+<ul>
+<li>Proves: calibration, abstention, latency and offline-queue evaluation logic works and is unit tested.</li>
+<li>Does not prove: any model quality, dataset performance, user benefit, or field readiness.</li>
+<li>Next honest step: licence-checked public dataset, real model adapter, pre-registered evaluation, consenting testers.</li>
+</ul>
+</div>
+<div class="card">
+<h2>Planned product architecture</h2>
+<p>Flutter app to FastAPI service to model adapter to evaluation store, with an offline correction queue on device. Secrets stay server-side. No personal images by default. See <code>architecture.md</code> and <code>evaluation-plan.md</code>.</p>
+<p class="small">Author: Uzma Zuman, BS Computer Science final year, University of Sahiwal. AI-assisted scaffold, disclosed. Portfolio: <a href="https://uzma-zuman.github.io/uzma-zuman-portfolio/">uzma-zuman.github.io/uzma-zuman-portfolio</a></p>
+</div>
+</section>
+</main>
+<footer class="small">Local prototype only. Not deployed. Synthetic data only. No fabricated results.</footer>
+<script src="metrics.js"></script>
+<script>
+(function(){
+'use strict';
+var L=window.UncertaintyLab;
+var queue=[],synced=0;
+function $(id){return document.getElementById(id)}
+function fmt(x,d){return x==null?'n/a':x.toFixed(d==null?3:d)}
+function currentCases(){
+  var raw=L.generateSyntheticCases(+$('batch').value,+$('seed').value);
+  return L.withTemperature(raw,+$('temperature').value);
+}
+function download(name,text,type){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:type}));
+  a.download=name;a.click();URL.revokeObjectURL(a.href);
+}
+function render(){
+  var threshold=+$('threshold').value,temperature=+$('temperature').value;
+  $('thresholdOut').textContent=threshold.toFixed(2);
+  $('temperatureOut').textContent=temperature.toFixed(2);
+  var cases=currentCases(),s=L.summarise(cases,threshold);
+  var cards=[
+    ['Accuracy',fmt(s.accuracy)],['ECE (lower better)',fmt(s.ece)],
+    ['Brier (lower better)',fmt(s.brier)],['Coverage',fmt(s.selective.coverage)],
+    ['Selective accuracy',fmt(s.selective.selectiveAccuracy)],['Abstained',s.selective.abstained+' / '+s.n]
+  ];
+  $('metrics').innerHTML=cards.map(function(c){return '<div class="metric"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>'}).join('');
+  $('latency').innerHTML=[['p50 latency',Math.round(s.latency.p50)+' ms'],['p95 latency',Math.round(s.latency.p95)+' ms'],['Max',Math.round(s.latency.max)+' ms']]
+    .map(function(c){return '<div class="metric"><b>'+c[1]+'</b><span>'+c[0]+' (simulated)</span></div>'}).join('');
+  var bins=L.reliabilityBins(cases,10).filter(function(b){return b.count>0});
+  $('reliability').innerHTML=bins.map(function(b){
+    return '<div class="bar-row"><span>'+b.lo.toFixed(1)+' to '+b.hi.toFixed(1)+'</span>'+
+      '<span class="track"><span class="fill" style="width:'+(b.empiricalAccuracy*100)+'%"></span>'+
+      '<span class="marker" style="left:'+(b.meanConfidence*100)+'%"></span></span>'+
+      '<span>n='+b.count+' acc '+fmt(b.empiricalAccuracy,2)+' conf '+fmt(b.meanConfidence,2)+'</span></div>';
+  }).join('')||'<p class="small">No cases in bins.</p>';
+  $('cases').innerHTML=cases.slice(0,12).map(function(c,i){
+    var decision=c.confidence>=threshold?(c.correct?'<span class="pill ok">accepted, correct</span>':'<span class="pill bad">accepted, wrong</span>'):'<span class="pill abstain">abstain</span>';
+    var options=L.CLASSES.map(function(name,k){return '<option value="'+k+'">'+name+'</option>'}).join('');
+    return '<tr><td>'+c.id+'</td><td>'+L.CLASSES[c.trueLabel]+'</td><td>'+L.CLASSES[c.predicted]+'</td><td>'+fmt(c.confidence,2)+'</td><td>'+decision+'</td><td>'+c.latencyMs+' ms</td>'+
+      '<td><select aria-label="Correction for '+c.id+'" id="corr-'+i+'">'+options+'</select> <button type="button" class="secondary" data-correct="'+i+'">Submit</button></td></tr>';
+  }).join('');
+  document.querySelectorAll('[data-correct]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var i=+btn.getAttribute('data-correct'),c=cases[i];
+      var label=+$('corr-'+i).value;
+      var item={caseId:c.id,synthetic:true,predicted:L.CLASSES[c.predicted],correctedTo:L.CLASSES[label],confidence:+c.confidence.toFixed(4),queuedAt:new Date().toISOString()};
+      if($('offline').checked){queue.push(item);setQueue('Offline: correction for '+c.id+' queued locally.');}
+      else{synced+=1;setQueue('Online: correction for '+c.id+' synced immediately (simulated).');}
+    });
+  });
+  window.__labRun={synthetic:true,seed:+$('seed').value,batch:+$('batch').value,threshold:threshold,temperature:temperature,summary:s};
+}
+function setQueue(msg){
+  $('queueStatus').textContent=msg+' Correction queue: '+queue.length+' pending, '+synced+' synced.';
+}
+$('sync').addEventListener('click',function(){
+  if($('offline').checked){setQueue('Sync failed honestly: still offline, queue preserved.');return;}
+  synced+=queue.length;queue=[];setQueue('Sync complete (simulated).');
+});
+$('exportJson').addEventListener('click',function(){
+  download('uncertainty-lab-synthetic-run.json',JSON.stringify(window.__labRun,null,2),'application/json');
+});
+$('exportCsv').addEventListener('click',function(){
+  var cases=currentCases();
+  var rows=[['case_id','synthetic','true_label','predicted','confidence','correct','latency_ms'].join(',')];
+  cases.forEach(function(c){rows.push([c.id,'true',L.CLASSES[c.trueLabel],L.CLASSES[c.predicted],c.confidence.toFixed(4),c.correct,c.latencyMs].join(','))});
+  download('uncertainty-lab-synthetic-cases.csv',rows.join('\n'),'text/csv');
+});
+['threshold','temperature','batch','seed'].forEach(function(id){$(id).addEventListener('input',render)});
+render();
+})();
+</script>
+</body>
+</html>
